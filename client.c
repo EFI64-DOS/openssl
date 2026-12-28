@@ -36,7 +36,11 @@ int secure_exchange(const char *name,const void *request,size_t length) {
     SSL_CTX *ctx=SSL_CTX_new(TLS_client_method());
     if (!ctx || !SSL_CTX_set_min_proto_version(ctx,TLS1_2_VERSION)) return 4;
     X509_STORE *ca=SSL_CTX_get_cert_store(ctx);
-    if (!anchor(ca,isrg_x1,sizeof isrg_x1) || !anchor(ca,isrg_x2,sizeof isrg_x2)) return 5;
+    const unsigned char *der=trust_der;
+    for (unsigned i=0;i<TRUST_COUNT;i++) {
+        if (!anchor(ca,der,trust_lengths[i])) return 5;
+        der+=trust_lengths[i];
+    }
     SSL_CTX_set_verify(ctx,SSL_VERIFY_PEER,NULL);
     SSL *session=SSL_new(ctx);
     if (!session || !SSL_set1_dnsname(session,name) || !SSL_set_tlsext_host_name(session,name)) return 6;

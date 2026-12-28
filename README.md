@@ -1,9 +1,14 @@
 # TLS stream services for EFI64-DOS
 
-Setup runs a fresh Ring 3 process for each HTTPS transfer. The selected
+Setup and ordinary applications using the [SDK](https://github.com/EFI64-DOS/system/blob/main/NATIVE_C.md#download-over-https) start a fresh Ring 3 process for each HTTPS transfer. The selected
 provider lives at `/bin/OPENSSL.EXE` or `/bin/MBEDTLS.EXE`. Clear OpenSSL
 in Setup to use Mbed TLS. Each installation retains one provider for future
 Setup runs. Authentication failures stop the transfer.
+
+The build embeds the CA certificates from TLS_ROOTS. Use a trusted public
+Mozilla bundle and rebuild the services to refresh the trust store. The
+Mbed TLS profile skips certificates using unsupported algorithms. Both
+services require a verified chain and a DNS hostname match.
 
 ## Stream interface
 

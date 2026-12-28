@@ -21,9 +21,14 @@ int secure_exchange(const char *host,const void *request,size_t length) {
     mbedtls_x509_crt_init(&ca);
     mbedtls_ssl_init(&s);
     mbedtls_ssl_config_init(&cfg);
-    if (mbedtls_ctr_drbg_seed(&rng,seed,NULL,NULL,0) ||
-        mbedtls_x509_crt_parse_der(&ca,isrg_x1,sizeof isrg_x1) ||
-        mbedtls_x509_crt_parse_der(&ca,isrg_x2,sizeof isrg_x2) ||
+    // Skip roots using algorithms unavailable in the small TLS profile.
+    const unsigned char *der=trust_der;
+    unsigned loaded=0;
+    for (unsigned i=0;i<TRUST_COUNT;i++) {
+        if (!mbedtls_x509_crt_parse_der(&ca,der,trust_lengths[i])) loaded++;
+        der+=trust_lengths[i];
+    }
+    if (!loaded || mbedtls_ctr_drbg_seed(&rng,seed,NULL,NULL,0) ||
         mbedtls_ssl_config_defaults(&cfg,MBEDTLS_SSL_IS_CLIENT,MBEDTLS_SSL_TRANSPORT_STREAM,MBEDTLS_SSL_PRESET_DEFAULT)) return 3;
     mbedtls_ssl_conf_ca_chain(&cfg,&ca,NULL);
     mbedtls_ssl_conf_authmode(&cfg,MBEDTLS_SSL_VERIFY_REQUIRED);
