@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-or-later
 // One peer, one request, one response. No filesystem, DNS or process API.
 #include "service.h"
 #include <stdint.h>
@@ -17,13 +17,10 @@ int random_bytes(void *p,size_t n) { return channel(entropy,(uintptr_t)p,n,READ)
 int transmit(const void *p,size_t n) { return channel(transport,(uintptr_t)p,n,WRITE); }
 int receive(void *p,size_t n) { return channel(transport,(uintptr_t)p,n,READ); }
 int deliver(const void *p,size_t n) { return channel(plain,(uintptr_t)p,n,WRITE)==(intptr_t)n; }
-int filter(int argc,char **argv) {
-    char request[2048];
-    if (argc!=2 || (transport=endpoint("/ipc/tcp"))<0 ||
-        (entropy=endpoint("/ipc/random"))<0 || (plain=endpoint("/ipc/data"))<0) return 1;
-    int n=channel(plain,(uintptr_t)request,sizeof request,READ);
-    if (n<=0 || n==sizeof request) return 2;
-    return secure_exchange(argv[1],request,n);
+int read_request(char *request,size_t capacity) {
+    if ((transport=endpoint("/ipc/tcp"))<0 ||
+        (entropy=endpoint("/ipc/random"))<0 || (plain=endpoint("/ipc/data"))<0) return -1;
+    return channel(plain,(uintptr_t)request,capacity,READ);
 }
 int _fltused;
 static int error;
@@ -104,4 +101,50 @@ void *realloc(void *p,size_t n) {
     void *next=malloc(n);
     if (next) { memcpy(next,p,prior); free(p); }
     return next;
+}
+
+// roots.py emits only PEM certificates, with no comments or other PEM types.
+// The channel serves one bounded snapshot. All storage dies with this request.
+int load_roots(void *store,int (*accept)(void *,const unsigned char *,size_t)) {
+    static const char begin[]="-----BEGIN CERTIFICATE-----";
+    static const char end[]="-----END CERTIFICATE-----";
+    static const char alphabet[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    int fd=endpoint("/ipc/ca");
+    size_t limit=512*1024;
+    char *p=malloc(limit+1);
+    unsigned char *der=malloc(8192);
+    if (fd<0 || !p || !der) return 0;
+    intptr_t size=channel(fd,(uintptr_t)p,limit,READ);
+    if (size<=0 || size>limit || memchr(p,0,size)) return 0;
+    p[size]=0;
+    int loaded=0;
+    for (;;) {
+        while (*p=='\r' || *p=='\n') p++;
+        if (!*p) return loaded;
+        if (strncmp(p,begin,sizeof begin-1)) return 0;
+        p+=sizeof begin-1;
+        size_t n=0;
+        unsigned bits=0,value=0,pad=0;
+        while (*p && *p!='-') {
+            char c=*p++;
+            if (c=='\r' || c=='\n') continue;
+            if (c=='=') {
+                if (++pad>2) return 0;
+                continue;
+            }
+            const char *digit=strchr(alphabet,c);
+            if (pad || !digit) return 0;
+            value=(value<<6)|(unsigned)(digit-alphabet);
+            bits+=6;
+            if (bits>=8) {
+                if (n==8192) return 0;
+                bits-=8;
+                der[n++]=(unsigned char)(value>>bits);
+            }
+        }
+        if (!n || bits!=pad*2 || (value&((1u<<bits)-1)) ||
+            strncmp(p,end,sizeof end-1)) return 0;
+        p+=sizeof end-1;
+        loaded+=accept(store,der,n);
+    }
 }

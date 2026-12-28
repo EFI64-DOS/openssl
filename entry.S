@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-or-later
 .text
 .globl _start
 _start:
@@ -8,9 +8,3 @@ _start:
     xor %eax,%eax
     syscall
     ud2
-.globl channel
-channel:
-    movq %rcx,%r10
-    movq %r9,%rax
-    syscall
-    ret

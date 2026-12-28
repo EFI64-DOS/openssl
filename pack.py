@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-or-later
 """Pack a static LLD image as EDOS v1, retaining all DIR64 relocations."""
 import struct
 import sys

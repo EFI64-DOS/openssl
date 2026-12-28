@@ -11,3 +11,8 @@ member=libdefault-lib-rand_unix.o
 "$llvm/llvm-objcopy" --redefine-sym=ossl_pool_acquire_entropy=ossl_unix_pool_acquire_entropy \
     "providers/implementations/rands/seeding/$member" "$member"
 "$llvm/llvm-ar" rcs libcrypto.a "$member"
+# The one-request service always opts out with OPENSSL_INIT_NO_ATEXIT.
+# EDOS has no Windows CRT termination table.
+member=libcrypto-lib-init.o
+"$llvm/llvm-objcopy" --remove-section='.CRT$XTX' "crypto/$member" "$member"
+"$llvm/llvm-ar" rcs libcrypto.a "$member"

@@ -1,6 +1,5 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-or-later
 #include "service.h"
-#include "trust.h"
 #include <time.h>
 #include <mbedtls/ssl.h>
 #include <mbedtls/ctr_drbg.h>
@@ -12,6 +11,9 @@ mbedtls_ms_time_t mbedtls_ms_time(void) {
 static int seed(void *ctx,unsigned char *p,size_t n) { return random_bytes(p,n)?0:-1; }
 static int send_data(void *ctx,const unsigned char *p,size_t n) { return transmit(p,n); }
 static int recv_data(void *ctx,unsigned char *p,size_t n) { return receive(p,n); }
+static int anchor(void *ca,const unsigned char *data,size_t n) {
+    return !mbedtls_x509_crt_parse_der(ca,data,n);
+}
 int secure_exchange(const char *host,const void *request,size_t length) {
     mbedtls_x509_crt ca;
     mbedtls_ssl_context s;
@@ -22,13 +24,7 @@ int secure_exchange(const char *host,const void *request,size_t length) {
     mbedtls_ssl_init(&s);
     mbedtls_ssl_config_init(&cfg);
     // Skip roots using algorithms unavailable in the small TLS profile.
-    const unsigned char *der=trust_der;
-    unsigned loaded=0;
-    for (unsigned i=0;i<TRUST_COUNT;i++) {
-        if (!mbedtls_x509_crt_parse_der(&ca,der,trust_lengths[i])) loaded++;
-        der+=trust_lengths[i];
-    }
-    if (!loaded || mbedtls_ctr_drbg_seed(&rng,seed,NULL,NULL,0) ||
+    if (!load_roots(&ca,anchor) || mbedtls_ctr_drbg_seed(&rng,seed,NULL,NULL,0) ||
         mbedtls_ssl_config_defaults(&cfg,MBEDTLS_SSL_IS_CLIENT,MBEDTLS_SSL_TRANSPORT_STREAM,MBEDTLS_SSL_PRESET_DEFAULT)) return 3;
     mbedtls_ssl_conf_ca_chain(&cfg,&ca,NULL);
     mbedtls_ssl_conf_authmode(&cfg,MBEDTLS_SSL_VERIFY_REQUIRED);

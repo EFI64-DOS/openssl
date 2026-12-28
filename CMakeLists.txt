@@ -59,16 +59,26 @@ target_compile_options(mbed_client PRIVATE ${COMMON_CFLAGS} -O2 -U_WIN32 -U_WIN6
 set(CMAKE_C_LINK_EXECUTABLE
     "/opt/homebrew/opt/lld/bin/lld-link /nodefaultlib /entry:_start /subsystem:console /opt:ref /map:<TARGET>.map /out:<TARGET> <OBJECTS> <LINK_LIBRARIES>"
     "python3 \"${CMAKE_CURRENT_SOURCE_DIR}/pack.py\" <TARGET>")
-foreach(provider OPENSSL MBEDTLS)
-    add_executable(${provider}.EXE service.c entry.S)
-    add_dependencies(${provider}.EXE tls-roots)
-    target_compile_options(${provider}.EXE PRIVATE ${COMMON_CFLAGS} -O2 -U_WIN32 -U_WIN64 -U_MSC_VER -nostdlibinc)
-    target_include_directories(${provider}.EXE PRIVATE "${musl}/include" "${CMAKE_BINARY_DIR}/installer")
-    set_property(TARGET ${provider}.EXE APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/pack.py")
+add_executable(MBEDTLS.EXE service.c entry.S channel.S filter.c)
+add_library(crypto-support OBJECT service.c channel.S entropy.c)
+add_library(ssl-client OBJECT entry.S filter.c client.c)
+foreach(provider MBEDTLS.EXE crypto-support ssl-client)
+    target_compile_options(${provider} PRIVATE ${COMMON_CFLAGS} -O2 -U_WIN32 -U_WIN64 -U_MSC_VER -nostdlibinc)
+    target_include_directories(${provider} PRIVATE "${musl}/include" "${CMAKE_BINARY_DIR}/installer")
 endforeach()
-add_dependencies(OPENSSL.EXE openssl-edos)
-target_include_directories(OPENSSL.EXE PRIVATE "${obj}/include" "${ossl}/include")
-target_link_libraries(OPENSSL.EXE PRIVATE "${obj}/libssl.a" "${obj}/libcrypto.a" filter_libc)
-target_sources(OPENSSL.EXE PRIVATE client.c)
+foreach(provider crypto-support ssl-client)
+    add_dependencies(${provider} openssl-edos)
+    target_include_directories(${provider} PRIVATE "${obj}/include" "${ossl}/include")
+endforeach()
+set_property(TARGET MBEDTLS.EXE APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/pack.py")
+set(outputs "${CMAKE_BINARY_DIR}/OPENSSL.EXE" "${CMAKE_BINARY_DIR}/libcrypto.so" "${CMAKE_BINARY_DIR}/libssl.so")
+add_custom_command(OUTPUT ${outputs}
+    COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/link.py" "${EFI64DOS_EDOS_LINKER}"
+        "${obj}" "$<TARGET_FILE:filter_libc>" $<TARGET_OBJECTS:crypto-support> -- $<TARGET_OBJECTS:ssl-client>
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
+    DEPENDS link.py host-tcc "${EFI64DOS_EDOS_LINKER}" openssl-edos "${obj}/libcrypto.a" "${obj}/libssl.a"
+        filter_libc crypto-support ssl-client $<TARGET_OBJECTS:crypto-support> $<TARGET_OBJECTS:ssl-client>
+    COMMAND_EXPAND_LISTS VERBATIM)
+add_custom_target(OPENSSL.EXE ALL DEPENDS ${outputs})
 target_sources(MBEDTLS.EXE PRIVATE fallback.c "${EFI64DOS_WORKSPACE}/musl-libc/upstream/src/network/inet_pton.c")
 target_link_libraries(MBEDTLS.EXE PRIVATE mbed_client filter_libc)
