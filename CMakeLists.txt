@@ -53,7 +53,7 @@ set(mbed "${EFI64DOS_WORKSPACE}/installer")
 file(GLOB mbed_sources CONFIGURE_DEPENDS "${mbed}/upstream/library/*.c")
 add_library(mbed_client STATIC ${mbed_sources})
 target_include_directories(mbed_client PUBLIC "${mbed}/tls" "${mbed}/upstream/include")
-target_compile_definitions(mbed_client PUBLIC MBEDTLS_CONFIG_FILE="edos_tls.h")
+target_compile_definitions(mbed_client PUBLIC MBEDTLS_CONFIG_FILE="edos_mbed_config.h")
 target_include_directories(mbed_client PRIVATE "${musl}/include")
 target_compile_options(mbed_client PRIVATE ${COMMON_CFLAGS} -O2 -U_WIN32 -U_WIN64 -U_MSC_VER -nostdlibinc)
 set(CMAKE_C_LINK_EXECUTABLE
