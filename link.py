@@ -29,6 +29,6 @@ ssl_defs, ssl_refs = symbols(ssl)
 crypto_defs, _ = symbols(crypto, libc)
 # Include the actual dependency closure, including imported constant data.
 check_call([tcc, "-shared", *support, *roots((ssl_refs | app_refs) & crypto_defs),
-            crypto, libc, "-o", "libcrypto.so"])
-check_call([tcc, "-shared", *roots(app_refs & ssl_defs), ssl, "libcrypto.so", "-o", "libssl.so"])
-check_call([tcc, "-nostdlib", *client, "libssl.so", "libcrypto.so", "-o", "OPENSSL.EXE"])
+            crypto, libc, "-o", "libcrypto.dynll"])
+check_call([tcc, "-shared", *roots(app_refs & ssl_defs), ssl, "libcrypto.dynll", "-o", "libssl.dynll"])
+check_call([tcc, "-nostdlib", *client, "libssl.dynll", "libcrypto.dynll", "-o", "OPENSSL.EXE"])

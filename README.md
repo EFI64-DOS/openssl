@@ -39,8 +39,8 @@ OpenSSL uses the pinned 4.2.0 development snapshot and Mbed TLS uses 3.6.6.
 The build supports an existing OpenSSL checkout in openssl/upstream or a
 sibling upstream directory. Perl, make, Homebrew LLVM and LLD are required.
 The OpenSSL build uses upstream COFF archives as intermediate inputs.
-`link.py` uses llvm-nm and edos-tcc to build native `libcrypto.so` and
-`libssl.so`, then links the service against both export tables. Install
+`link.py` uses llvm-nm and edos-tcc to build native `libcrypto.dynll` and
+`libssl.dynll`, then links the service against both export tables. Install
 both libraries together in `/usr/lib64` when selecting OpenSSL. The EDOS
 loader resolves the service imports before entering its restricted process.
 These libraries use the service's private allocation and IPC layer. Native

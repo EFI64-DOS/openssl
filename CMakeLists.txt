@@ -71,7 +71,7 @@ foreach(provider crypto-support ssl-client)
     target_include_directories(${provider} PRIVATE "${obj}/include" "${ossl}/include")
 endforeach()
 set_property(TARGET MBEDTLS.EXE APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/pack.py")
-set(outputs "${CMAKE_BINARY_DIR}/OPENSSL.EXE" "${CMAKE_BINARY_DIR}/libcrypto.so" "${CMAKE_BINARY_DIR}/libssl.so")
+set(outputs "${CMAKE_BINARY_DIR}/OPENSSL.EXE" "${CMAKE_BINARY_DIR}/libcrypto.dynll" "${CMAKE_BINARY_DIR}/libssl.dynll")
 add_custom_command(OUTPUT ${outputs}
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/link.py" "${EFI64DOS_EDOS_LINKER}"
         "${obj}" "$<TARGET_FILE:filter_libc>" $<TARGET_OBJECTS:crypto-support> -- $<TARGET_OBJECTS:ssl-client>
