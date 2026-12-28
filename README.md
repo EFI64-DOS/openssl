@@ -1,25 +1,42 @@
-# OpenSSL on EFI64-DOS
+# TLS stream services for EFI64-DOS
 
-This port builds static libssl and libcrypto for the kernel from the OpenSSL
-revision in CMakeLists.txt. Configuration prefers openssl/upstream, accepts an
-existing sibling upstream checkout of OpenSSL and otherwise fetches the pin.
-The supplied checkout is a 4.2.0 development snapshot. See upstream/LICENSE.txt
-for the Apache-2.0 terms. Review licensing before redistributing a combined kernel.
+Setup runs a fresh Ring 3 process for each HTTPS transfer. The selected
+provider lives at `/bin/OPENSSL.EXE` or `/bin/MBEDTLS.EXE`. Clear OpenSSL
+in Setup to use Mbed TLS. Each installation retains one provider for future
+Setup runs. Authentication failures stop the transfer.
 
-Build the openssl-edos target through the system CMake project with Perl,
-make and Homebrew LLVM. The EDOS configuration uses 64-bit long long,
-portable C, static providers, no threads, no loadable modules and no host
-sockets or configuration files. Generated files stay in the build tree.
-Reconfigure in a fresh build directory when changing the upstream revision.
+## Stream interface
 
-The installer uses a custom BIO for lwIP. HTTPS requires DNS, synchronized
-UTC, RDRAND, TLS 1.2 or newer, a verified certificate chain to the configured
-ISRG roots and a matching DNS name. The kernel supplies both initial and
-reseed entropy through DevRandom. Failed entropy requests stop TLS setup.
-Package source hashes are checked independently. In QEMU use -cpu max and
-an e1000 adapter with user networking. Account digests retain their previous
-format, salt, iteration count and constant-time comparison.
+The first argument after the executable name is the expected DNS name.
+The parent supplies three private, non-seekable streams through the EDOS
+open/read/write interface. These names exist only in the child file table.
 
-The EFI64-DOS platform adapter is GPL-2.0-only. Upstream OpenSSL retains
-its Apache-2.0 license. See the [distribution review](https://github.com/EFI64-DOS/system/blob/main/THIRD_PARTY.md#before-a-binary-release)
-before distributing any combined kernel binary.
+| Path | Reads | Writes |
+| --- | --- | --- |
+| /ipc/tcp | Encrypted bytes from the connected peer | Encrypted bytes to the peer |
+| /ipc/random | Hardware entropy | Denied |
+| /ipc/data | One plaintext request under 2048 bytes | Plaintext response chunks |
+
+Exit zero indicates a verified handshake, a complete transfer and a TLS
+close notification. The parent discards output on failure. The service
+has no shared address space with its caller and receives no account data.
+The installer controls DNS, UTC synchronization, TCP timeouts, HTTP framing
+and the separate source digest checks. Use QEMU with `-cpu max -nic user,model=e1000`.
+
+## Building and licenses
+
+Build targets OPENSSL.EXE and MBEDTLS.EXE through the system CMake project.
+OpenSSL uses the pinned 4.2.0 development snapshot and Mbed TLS uses 3.6.6.
+The build supports an existing OpenSSL checkout in openssl/upstream or a
+sibling upstream directory. Perl, make, Homebrew LLVM and LLD are required.
+LLD resolves static COFF objects and pack.py emits relocatable EDOS images.
+Each link produces a .map for reviewing the objects actually included.
+
+The new service sources, entry point, libc adaptations in libc/ and
+include/filter_abi.h, and pack.py use [MIT](LICENSE.service). The existing
+build tooling remains under [GPLv2](LICENSE). The services compile a subset
+of upstream musl sources directly with the target ABI declarations. See
+musl-libc/COPYRIGHT for their notices. OpenSSL and the userland Mbed TLS
+library use Apache-2.0. See openssl/upstream/LICENSE.txt and
+installer/upstream/LICENSE. The build selects the portable entropy backend
+and supplies its pool callbacks through the random stream.
