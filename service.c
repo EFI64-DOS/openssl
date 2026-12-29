@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-or-later
 // One peer, one request, one response. No filesystem, DNS or process API.
 #include "service.h"
+#include "edos_syscall.h"
 #include <stdint.h>
 #include <string.h>
 #include <time.h>
@@ -8,25 +9,40 @@
 #include <errno.h>
 
 extern intptr_t channel(uintptr_t,uintptr_t,size_t,unsigned);
-enum { OPEN=8, READ=9, WRITE=10, TIME=17 };
 static int transport, entropy, plain;
 static int endpoint(const char *path) {
-    return channel((uintptr_t)path,2,0,OPEN);
+    return channel((uintptr_t)path,2,0,SYS_OPEN);
 }
-int random_bytes(void *p,size_t n) { return channel(entropy,(uintptr_t)p,n,READ)==(intptr_t)n; }
-int transmit(const void *p,size_t n) { return channel(transport,(uintptr_t)p,n,WRITE); }
-int receive(void *p,size_t n) { return channel(transport,(uintptr_t)p,n,READ); }
-int deliver(const void *p,size_t n) { return channel(plain,(uintptr_t)p,n,WRITE)==(intptr_t)n; }
+int random_bytes(void *p,size_t n) { return channel(entropy,(uintptr_t)p,n,SYS_READ)==(intptr_t)n; }
+int transmit(const void *p,size_t n) { return channel(transport,(uintptr_t)p,n,SYS_WRITE); }
+int receive(void *p,size_t n) { return channel(transport,(uintptr_t)p,n,SYS_READ); }
+int deliver(const void *p,size_t n) {
+    while (n) {
+        intptr_t sent=channel(plain,(uintptr_t)p,n,SYS_WRITE);
+        if (sent<=0 || (size_t)sent>n) return 0;
+        p=(const uint8_t *)p+sent;
+        n-=sent;
+    }
+    return 1;
+}
 int read_request(char *request,size_t capacity) {
     if ((transport=endpoint("/ipc/tcp"))<0 ||
-        (entropy=endpoint("/ipc/random"))<0 || (plain=endpoint("/ipc/data"))<0) return -1;
-    return channel(plain,(uintptr_t)request,capacity,READ);
+        (entropy=endpoint("/ipc/random"))<0 ||
+        (plain=channel(OS_AF_UNIX,OS_SOCK_STREAM,0,SYS_TLS_SOCKETPAIR))<0) return -1;
+    size_t used=0;
+    while (used<capacity) {
+        intptr_t n=channel(plain,(uintptr_t)(request+used),capacity-used,SYS_READ);
+        if (n<0) return -1;
+        if (!n) return (int)used;
+        used+=n;
+    }
+    return -1;
 }
 int _fltused;
 static int error;
 int *__errno_location(void) { return &error; }
 int clock_gettime(clockid_t id,struct timespec *ts) {
-    return channel(id,(uintptr_t)ts,0,TIME);
+    return channel(id,(uintptr_t)ts,0,SYS_TIME);
 }
 char *getenv(const char *name) { return NULL; }
 int strerror_r(int e,char *s,size_t n) {
@@ -114,7 +130,7 @@ int load_roots(void *store,int (*accept)(void *,const unsigned char *,size_t)) {
     char *p=malloc(limit+1);
     unsigned char *der=malloc(8192);
     if (fd<0 || !p || !der) return 0;
-    intptr_t size=channel(fd,(uintptr_t)p,limit,READ);
+    intptr_t size=channel(fd,(uintptr_t)p,limit,SYS_READ);
     if (size<=0 || size>limit || memchr(p,0,size)) return 0;
     p[size]=0;
     int loaded=0;
