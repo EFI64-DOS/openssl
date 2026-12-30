@@ -22,7 +22,7 @@ open/read/write interface. These names exist only in the child file table.
 
 The helper calls `SYS_TLS_SOCKETPAIR(AF_UNIX, SOCK_STREAM, 0)` once.
 The kernel hands the peer directly to the active Setup or SDK exchange.
-The returned descriptor reads one HTTP request (at most 2047 bytes)
+The returned descriptor reads one HTTP request (at most 65535 bytes)
 followed by EOF. Writes carry the verified plaintext response. Each
 write can be short, and the kernel drains the response synchronously.
 The pair has no filesystem name or public listener. Closing the last
